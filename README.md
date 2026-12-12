@@ -2,9 +2,14 @@
 
 A side panel that keeps your work in one place while you chat with Claude. Type `/yo` in any chat to open it.
 
-- **Needs you**: chats that are waiting on your answer, with quick replies.
+![Helper panel with example data: tasks by project, coming up, needs you, working, From Plaud, links, recent files and Done, plus an open task with Claude, Codex and Antigravity buttons](assets/helper.png)
+
+- **Needs you** and **Working**: chats waiting on your answer, with quick replies and a Handoff button, and chats still running.
 - **Tasks**: picked up from what you typed in your Claude, Codex and Antigravity chats, plus your own. Add a list or notes to a task, then send it to Claude, Codex or Antigravity in one click.
 - **Links**: your GitHub Pages, Hugging Face Spaces, Claude artifacts and local dev servers from the last month.
+- **Coming up**: deadlines from course outlines on your Desktop.
+- **From Plaud**: action items from your Plaud recordings, one click to make them tasks (if you use Plaud).
+- **Usage**: your Claude limits, and a one-click switch to Codex or Antigravity when you're close.
 - **Recent files**: the documents you opened lately.
 - **Done**: everything you ticked off, at the bottom, so nothing is lost.
 
