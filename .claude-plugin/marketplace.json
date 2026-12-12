@@ -1,0 +1,11 @@
+{
+  "name": "claude-helper",
+  "owner": { "name": "GauraangMalikk" },
+  "plugins": [
+    {
+      "name": "helper",
+      "source": "./plugins/helper",
+      "description": "A side panel for the Claude desktop app: chats waiting on you, tasks from your chats, your links and recent files. Open it with /yo."
+    }
+  ]
+}
