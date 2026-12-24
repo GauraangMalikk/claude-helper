@@ -2,7 +2,7 @@
 
 A side panel that keeps your work in one place while you chat with Claude. Type `/yo` in any chat to open it.
 
-![Helper panel with example data: tasks by project, coming up, needs you, working, From Plaud, links, recent files and Done, plus an open task with Claude, Codex and Antigravity buttons](assets/helper.png)
+![Helper panel with example data: tasks to check, written and unfinished, coming up, needs you with open questions, working, and the strip down the right edge; beside it, the strip next to a browser and an open task](assets/helper.png)
 
 - **Needs you**: chats with questions you haven't answered, or waiting for your OK. Each open question is listed, and stays until you answer or tick it off.
 - **Working**: chats still running, including ones with only a background task left, with a Handoff button.
