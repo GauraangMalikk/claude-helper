@@ -92,7 +92,9 @@ if db:
             state = "done"
         ask = ask_of(last) if state == "done" else ""
         cwd = r["cwd"] or ""
-        project = os.path.basename(cwd.rstrip("/")) if cwd and "/.codex/" not in cwd else "No folder"
+        # Codex makes a folder like Documents/Codex/2026-12-21/i-want for a chat without a project.
+        own = "/.codex/" in cwd or re.search(r"/Documents/Codex/\d{4}-\d\d-\d\d(/|$)", cwd)
+        project = os.path.basename(cwd.rstrip("/")) if cwd and not own else "No folder"
         rows.append({
             "id": r["id"],
             "title": r["title"] or "Untitled",

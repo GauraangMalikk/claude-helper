@@ -1,9 +1,17 @@
-"""Prints the documents you used most recently on this Mac, newest first, as JSON."""
+"""Prints the documents you used most recently, newest first, as JSON: the ones you opened on this
+Mac, and the ones your Codex and Claude chats worked on.
+
+Usage: recent_files.py [how many] [data folder]. Chats are only looked at with a data folder.
+"""
 import json
 import os
 import subprocess
 import sys
+import time
 from datetime import datetime
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chat_files import chat_files, count_of, versions  # noqa: E402
 
 HOME = os.path.expanduser("~")
 KINDS = ("pptx", "docx", "xlsx", "pdf", "key", "pages", "numbers", "md")
@@ -34,6 +42,31 @@ for path in paths:
             continue
     rows.append({"path": path, "name": os.path.basename(path), "used": used.isoformat()})
 
-rows.sort(key=lambda r: r["used"], reverse=True)
+if len(sys.argv) > 2:
+    try:
+        made = chat_files(sys.argv[2], time.time() - DAYS * 86400)
+    except Exception as err:  # the files you opened still show
+        made = []
+        sys.stderr.write(f"chats: {err}\n")
+    rows += made
+
+# Of each document only the latest version shows; saved as PDF in the same go, the file it was made
+# from, as that is the one to edit.
+def latest(group):
+    when = lambda r: datetime.fromisoformat(r["used"])  # noqa: E731
+    last = max(group, key=lambda r: (count_of(r["path"]), when(r)))
+    if last["path"].lower().endswith(".pdf"):
+        editable = [r for r in group if not r["path"].lower().endswith(".pdf") and count_of(r["path"]) == count_of(last["path"]) and (when(last) - when(r)).total_seconds() < 600]
+        if editable:
+            return max(editable, key=when)
+    return last
+
+
+keys = versions([r["path"] for r in rows])
+groups = {}
+for r in rows:
+    groups.setdefault(keys[r["path"]], []).append(r)
+rows = [latest(g) for g in groups.values()]
+rows.sort(key=lambda r: datetime.fromisoformat(r["used"]), reverse=True)
 limit = int(sys.argv[1]) if len(sys.argv) > 1 else 6
 json.dump(rows[:limit], sys.stdout)

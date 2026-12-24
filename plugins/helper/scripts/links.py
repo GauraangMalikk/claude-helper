@@ -5,7 +5,8 @@ Sources, all yours only:
   - your GitHub Pages sites and the homepage links on your GitHub repos
   - your Hugging Face Spaces
   - your published ChatGPT sites (<name>.<you>.chatgpt.site)
-  - any of those mentioned in your Claude or Codex chats, dated by the last mention
+  - any of those mentioned in your Claude, Codex, Antigravity or ChatGPT chats, dated by the last mention
+  - sites a chat deployed (Vercel, Netlify, Cloudflare, ...), when its log shows the deploy finishing
 Each row: {kind: "localhost"|"pages"|"space"|"site"|"chatgpt", title, url, at (ISO, UTC), detail}.
 
 Usage: links.py <data folder> [--local]. --local prints only the running local pages, which
@@ -214,7 +215,7 @@ if hf:
     except ValueError:
         pass
 
-# ---- mentions in your Claude chats (past month) ------------------------------
+# ---- mentions in your Claude, Codex, Antigravity and ChatGPT chats (past month) ----
 
 patterns = []
 needles = []
@@ -228,20 +229,46 @@ chatgpt = config.get("chatgpt")
 if chatgpt:
     patterns.append(("chatgpt", re.compile(r"https?://[a-z0-9-]+\.%s\.chatgpt\.site" % re.escape(chatgpt), re.I)))
     needles += ["-e", f".{chatgpt}.chatgpt.site"]
-STAMP = re.compile(r'"timestamp"\s*:\s*"([^"]+)"')
+# Anyone can have a site on these, so one counts only right after what a finished deploy prints.
+HOSTS = ("vercel.app", "netlify.app", "pages.dev", "workers.dev", "web.app", "fly.dev", "onrender.com", "surge.sh")
+DEPLOYED = re.compile(
+    r"(?:deployment complete|take a peek over at|aliased:?|production:|website url:|production url:|hosting url:|published to|deployed to)"
+    r"[^\"]{0,80}?(https://[a-z0-9-]+(?:\.[a-z0-9-]+)?\.(?:%s))" % "|".join(map(re.escape, HOSTS)), re.I)
+patterns.append(("site", DEPLOYED))
+for host in HOSTS:
+    needles += ["-e", f".{host}"]
+# Claude and Codex call it timestamp, Antigravity created_at.
+STAMP = re.compile(r'"(?:timestamp|created_at)"\s*:\s*"([^"]+)"')
 
 IGNORE = set(config.get("ignore_chats", []))
 # A line naming this many of your links at once is a listing (a search, a file dump), not work on one.
 LISTING = 4
 
+NEEDLES = [n.lower().encode() for n in needles if n not in ("-i", "-e")]
+
+
+def new_lines(path, entry):
+    try:
+        with open(path, "rb") as f:
+            f.seek(entry["read"])
+            for raw in f:
+                if not raw.endswith(b"\n"):
+                    return  # still being written; read whole next time
+                entry["read"] += len(raw)
+                yield raw
+    except OSError:
+        return
+
+
 # What each chat contained is only reused while the set of addresses looked for is the same.
-SIGNATURE = "v2 " + " ".join(needles)
+SIGNATURE = "v4 " + " ".join(needles)
 cache = load(CACHE, {})
 if cache.get("_signature") != SIGNATURE:
     cache = {}
 fresh = {"_signature": SIGNATURE}
 if patterns:
     chats = glob.glob(f"{HOME}/.claude/projects/*/*.jsonl") + glob.glob(f"{HOME}/.codex/sessions/**/*.jsonl", recursive=True)
+    chats += glob.glob(f"{HOME}/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl")
     for path in chats:
         try:
             st = os.stat(path)
@@ -249,20 +276,27 @@ if patterns:
             continue
         if os.path.basename(path).rsplit(".", 1)[0] in IGNORE:
             continue
-        mtime = datetime.fromtimestamp(st.st_mtime, timezone.utc)
-        if mtime < SINCE:
+        if datetime.fromtimestamp(st.st_mtime, timezone.utc) < SINCE:
             continue
-        key = f"{st.st_mtime_ns}:{st.st_size}"
-        hit = cache.get(path)
-        if hit and hit.get("key") == key:
-            fresh[path] = hit
+        # Logs only grow, so each is read on from where the last look ended.
+        entry = cache.get(path)
+        if not entry or entry["read"] > st.st_size:
+            entry = {"read": 0, "found": {}}
+        fresh[path] = entry
+        if entry["read"] == st.st_size:
             continue
-        found = {}
-        for line in run(["grep", "-F", *needles, path], timeout=90).splitlines():
+        found = entry["found"]
+        for raw in new_lines(path, entry):
+            low = raw.lower()  # plain searches: far quicker than one pattern over gigabytes of logs
+            if not any(n in low for n in NEEDLES):
+                continue
+            line = raw.decode("utf-8", "replace")
             m = STAMP.search(line)
             if not m:
                 continue  # summaries and titles carry no time of their own
             at = m.group(1)
+            if '"source":"SYSTEM"' in line.replace('": "', '":"'):
+                continue  # what Antigravity tells its model, not the chat itself
             named = {u.lower().rstrip("/") for _, rx in patterns for u in rx.findall(line)}
             if len(named) >= LISTING:
                 continue
@@ -273,22 +307,55 @@ if patterns:
                         continue  # a file at the site root, not a site
                     if at > found.get(url, ["", ""])[1]:
                         found[url] = [kind, at]
-        fresh[path] = {"key": key, "found": found}
-    os.makedirs(DATA, exist_ok=True)
-    with open(CACHE, "w") as f:
-        json.dump(fresh, f)
+
+# ChatGPT's chats, as chatgpt_chats.py read them off the screen.
+for key, chat in load(os.path.join(DATA, "chatgpt-chats.json"), {}).items():
+    found = {}
+    for text, at in [*chat.get("links", {}).items(), *((m["text"], m["at"]) for m in chat.get("said", []))]:
+        for kind, rx in patterns:
+            for url in rx.findall(text) if kind != "site" else []:
+                url = norm(kind, url)
+                if at > found.get(url, ["", ""])[1]:
+                    found[url] = [kind, at]
+    fresh[key] = {"found": found}
+
+# Addresses as GitHub and Hugging Face spell them; chats get the case wrong or cut them short.
+KNOWN = {u.lower(): u for u in [*pages_title, *space_title]}
+# Those that turned out not to exist; a page published later is listed by its host.
+gone = dict.fromkeys(cache.get("_gone", []), True)
+
+
+def real(kind, url):
+    """The address as its host spells it, or "" when there is no such page."""
+    if kind not in ("pages", "space") or url.lower() in KNOWN:
+        return KNOWN.get(url.lower(), url)
+    if url not in gone:
+        gone[url] = run(["curl", "-s", "-o", "/dev/null", "-L", "--max-time", "8", "-w", "%{http_code}", url]) in ("404", "401", "410")
+    return "" if gone[url] else url
+
 
 for path, entry in fresh.items():
     if path.startswith("_"):
         continue
     for url, (kind, at) in entry["found"].items():
+        url = real(kind, url) if (parse(at) or NOW) >= SINCE else ""
+        if not url:
+            continue
         stamp = iso(parse(at)) if parse(at) else at
         if kind == "pages":
             add("pages", pages_title.get(url) or url.rstrip("/").split("/")[-1], url, stamp)
         elif kind == "chatgpt":
             add("chatgpt", pretty(url.split("//", 1)[-1].split(".", 1)[0]), url, stamp, "ChatGPT site")
+        elif kind == "site":
+            add("site", pretty(url.split("//", 1)[-1].split(".", 1)[0]), url.lower().rstrip("/") + "/", stamp)
         else:
             add("space", space_title.get(url) or url.rstrip("/").split("/")[-1], url, stamp)
+
+fresh["_gone"] = sorted(u for u, is_gone in gone.items() if is_gone)
+os.makedirs(DATA, exist_ok=True)
+with open(f"{CACHE}.{os.getpid()}", "w") as f:
+    json.dump(fresh, f)
+os.replace(f"{CACHE}.{os.getpid()}", CACHE)
 
 # ---- past month only, newest first ------------------------------------------
 

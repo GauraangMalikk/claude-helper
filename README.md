@@ -4,16 +4,19 @@ A side panel that keeps your work in one place while you chat with Claude. Type 
 
 ![Helper panel with example data: tasks by project, coming up, needs you, working, From Plaud, links, recent files and Done, plus an open task with Claude, Codex and Antigravity buttons](assets/helper.png)
 
-- **Needs you** and **Working**: chats waiting on your answer, with quick replies and a Handoff button, and chats still running.
-- **Tasks**: picked up from what you typed in your Claude, Codex and Antigravity chats, plus your own. Add a list or notes to a task, then send it to Claude, Codex or Antigravity in one click.
+- **Needs you**: chats with questions you haven't answered, or waiting for your OK. Each open question is listed, and stays until you answer or tick it off.
+- **Working**: chats still running, including ones with only a background task left, with a Handoff button.
+- **The strip**: a narrow column on the panel's right edge that stays visible beside a browser. It shows what's ready to read, working and waiting on you, plus your task count and Claude limits.
+- **Tasks**: unfinished work and "remind me to…" lines from your Claude, Codex, Antigravity and ChatGPT chats, plus your own. A task you add finds the chat it belongs to. Send one, or all of them at once; each chat does its tasks one after the other. Nothing is sent until you press a button.
+- **To check**: tasks an AI has finished, waiting for you to confirm, so none is sent twice.
 - **Links**: your GitHub Pages, Hugging Face Spaces, Claude artifacts and local dev servers from the last month.
 - **Coming up**: deadlines from course outlines on your Desktop.
 - **From Plaud**: action items from your Plaud recordings, one click to make them tasks (if you use Plaud).
 - **Usage**: your Claude limits, and a one-click switch to Codex or Antigravity when you're close.
-- **Recent files**: the documents you opened lately.
+- **Recent files**: the documents you, Claude or Codex worked on lately.
 - **Done**: everything you ticked off, at the bottom, so nothing is lost.
 
-Opening a task or switching apps uses no AI. Reading tasks from your chats uses a small Claude Haiku call per project.
+The panel itself uses no AI. Only what you send to a chat uses your credits.
 
 ## Install
 
@@ -30,11 +33,14 @@ Then quit the Claude app completely (Cmd+Q), reopen it, and type `/yo` in a chat
 
 - A Mac, with the Claude desktop app
 - Python 3 (`python3` in Terminal)
+- Optional, for tasks from ChatGPT: Xcode's command line tools (`xcode-select --install`) and Accessibility access for Claude
 - Optional: the [GitHub CLI](https://cli.github.com) signed in, for your GitHub Pages links; Codex or Antigravity, for their buttons
 
 ## Your data
 
-Everything stays on your Mac, in `~/.claude/helper-data`. Nothing is sent anywhere except the Haiku calls that read your chats for tasks.
+The panel reads your chat logs on this Mac and keeps what it finds in `~/.claude/helper-data`. It sends your chats nowhere; a task or reply goes to a chat only when you press its button. Common passwords and keys are removed from chat text before it is saved, but don't rely on that to catch every one.
+
+ChatGPT's saved chats are encrypted, so while its app is open, Helper reads the messages you typed off its window every 2 minutes, the way a screen reader does. Without Accessibility access for Claude, that part does nothing.
 
 To pick your accounts yourself instead of having them found, create `~/.claude/helper-data/links-config.json`:
 
